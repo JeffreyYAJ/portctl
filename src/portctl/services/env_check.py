@@ -35,6 +35,23 @@ def _read_bindings(path: Path) -> list[tuple[str, bool]]:
     return bindings
 
 
+def redact_environment_values(text: str, env_path: Path) -> str:
+    """Redact values from a local dotenv file before displaying external logs."""
+    try:
+        with env_path.open(encoding="utf-8") as stream:
+            secret_values = [
+                binding.value
+                for binding in parse_stream(stream)
+                if binding.value is not None and binding.value.strip()
+            ]
+    except (OSError, UnicodeError):
+        return "[logs masqués : impossible de vérifier les valeurs sensibles]"
+
+    for value in sorted(set(secret_values), key=len, reverse=True):
+        text = text.replace(value, "[REDACTED]")
+    return text
+
+
 def check_environment(root: Path, config: EnvConfig) -> EnvCheckResult:
     root = root.resolve()
     template_path = root / config.template
