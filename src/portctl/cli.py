@@ -5,6 +5,7 @@ from rich.console import Console
 
 from portctl import __version__
 from portctl.config import ConfigError, load_config, write_detected_manifest
+from portctl.models import ProjectConfig
 from portctl.services.docker import DockerError, check_daemon, compose_down, compose_up
 from portctl.services.env_check import check_environment
 from portctl.services.ports import PortInspectionError, inspect_port, terminate_process
@@ -52,7 +53,7 @@ def init(
     console.print(f"Manifeste créé : [bold]{manifest.name}[/bold]")
 
 
-def _perform_checks(root: Path) -> tuple[bool, object]:
+def _perform_checks(root: Path) -> tuple[bool, ProjectConfig | None]:
     try:
         config = load_config(root)
     except ConfigError as exc:
