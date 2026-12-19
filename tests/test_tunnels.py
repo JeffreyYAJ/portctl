@@ -70,3 +70,30 @@ def test_stop_tunnels_refuses_reused_pid_and_preserves_record(tmp_path: Path, mo
         tunnels.stop_tunnels(tmp_path)
 
     assert "9999" in state_path.read_text(encoding="utf-8")
+
+
+def test_start_tunnel_rolls_back_if_state_cannot_be_saved(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(tunnels.shutil, "which", lambda _: "/usr/bin/cloudflared")
+    monkeypatch.setattr(tunnels, "_state_path", lambda _: tmp_path / "tunnels.json")
+    monkeypatch.setattr(tunnels, "_process_running", lambda pid: True)
+    killed: list[int] = []
+    monkeypatch.setattr(tunnels.os, "killpg", lambda pid, sig: killed.append(pid))
+    monkeypatch.setattr(tunnels, "_write_state", lambda path, records: (_ for _ in ()).throw(TunnelError("write failed")))
+
+    class FakeProcess:
+        pid = 123456
+
+        def poll(self):
+            return None
+
+    def fake_popen(command, *, stdout, **kwargs):
+        stdout.write("https://safe-id.trycloudflare.com\n")
+        stdout.flush()
+        return FakeProcess()
+
+    monkeypatch.setattr(tunnels.subprocess, "Popen", fake_popen)
+
+    with pytest.raises(TunnelError, match="write failed"):
+        tunnels.start_tunnel(tmp_path, "cloudflared", 8000)
+
+    assert killed == [123456]

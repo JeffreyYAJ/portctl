@@ -188,9 +188,20 @@ def start_tunnel(root: Path, provider: str, port: int) -> TunnelInfo:
 
         record = TunnelInfo(provider=provider, port=port, pid=process.pid, url=url)
         state_path = _state_path(root)
-        records = [item for item in _read_state(state_path) if _process_running(item.pid)]
-        records.append(record)
-        _write_state(state_path, records)
+        try:
+            records = [
+                item
+                for item in _read_state(state_path)
+                if _process_running(item.pid) and _process_is_expected(item.pid, item.provider)
+            ]
+            records.append(record)
+            _write_state(state_path, records)
+        except TunnelError:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except OSError:
+                pass
+            raise
         return record
     except FileNotFoundError as exc:
         raise TunnelError(f"Impossible de lancer {provider}. Vérifie son installation locale.") from exc
@@ -203,7 +214,11 @@ def start_tunnel(root: Path, provider: str, port: int) -> TunnelInfo:
 def active_tunnels(root: Path) -> list[TunnelInfo]:
     state_path = _state_path(root)
     records = _read_state(state_path)
-    active = [record for record in records if _process_running(record.pid)]
+    active = [
+        record
+        for record in records
+        if _process_running(record.pid) and _process_is_expected(record.pid, record.provider)
+    ]
     if len(active) != len(records):
         _write_state(state_path, active)
     return active
