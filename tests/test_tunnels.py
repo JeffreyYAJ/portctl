@@ -78,7 +78,11 @@ def test_start_tunnel_rolls_back_if_state_cannot_be_saved(tmp_path: Path, monkey
     monkeypatch.setattr(tunnels, "_process_running", lambda pid: True)
     killed: list[int] = []
     monkeypatch.setattr(tunnels.os, "killpg", lambda pid, sig: killed.append(pid))
-    monkeypatch.setattr(tunnels, "_write_state", lambda path, records: (_ for _ in ()).throw(TunnelError("write failed")))
+
+    def fail_write(path, records):
+        raise TunnelError("write failed")
+
+    monkeypatch.setattr(tunnels, "_write_state", fail_write)
 
     class FakeProcess:
         pid = 123456
