@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,7 +48,8 @@ def redact_environment_values(text: str, env_path: Path) -> str:
     except (OSError, UnicodeError):
         return "[logs masqués : impossible de vérifier les valeurs sensibles]"
 
-    for value in sorted(set(secret_values), key=len, reverse=True):
+    variants = {variant for value in secret_values for variant in (value, json.dumps(value, ensure_ascii=False)[1:-1])}
+    for value in sorted(variants, key=len, reverse=True):
         text = text.replace(value, "[REDACTED]")
     return text
 

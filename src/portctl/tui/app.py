@@ -119,7 +119,11 @@ class PortctlTui(App[None]):
         except DockerError as exc:
             docker_error = str(exc)
 
-        tunnel_records = active_tunnels(self.root)
+        try:
+            tunnel_records = active_tunnels(self.root)
+        except TunnelError as exc:
+            tunnel_records = []
+            self._write_log(f"État des tunnels indisponible : {exc}")
         summary = self.query_one("#summary", Static)
         summary.update(
             f"ENV: [{'green' if env_ok else 'red'}]{'OK' if env_ok else 'ERROR'}[/] "

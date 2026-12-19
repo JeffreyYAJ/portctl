@@ -55,7 +55,12 @@ def _read_state(path: Path) -> list[TunnelInfo]:
         if not isinstance(item, dict):
             continue
         provider, port, pid, url = item.get("provider"), item.get("port"), item.get("pid"), item.get("url")
-        if provider not in {"cloudflared", "ngrok"} or not all(isinstance(value, int) and not isinstance(value, bool) for value in (port, pid)):
+        if (
+            provider not in {"cloudflared", "ngrok"}
+            or not all(isinstance(value, int) and not isinstance(value, bool) for value in (port, pid))
+            or not 1 <= port <= 65535
+            or pid <= 1
+        ):
             continue
         if not isinstance(url, str) or not url.startswith("https://"):
             continue
@@ -84,8 +89,10 @@ def _process_running(pid: int) -> bool:
     try:
         os.kill(pid, 0)
         return True
-    except (ProcessLookupError, PermissionError):
+    except ProcessLookupError:
         return False
+    except PermissionError:
+        return True
 
 
 def _process_is_expected(pid: int, provider: str) -> bool:
