@@ -33,6 +33,98 @@ Ne pas ajouter de fonctionnalités V2. Ne pas modifier directement le contenu in
 
 **Validation attendue :** état Git compris, tests de référence connus et aucun changement utilisateur supprimé.
 
+### Plan d'action issu de l'audit — à réaliser avant la validation du MVP
+
+L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `portctl --help` expose les six commandes prévues. Ces résultats constituent une référence, pas une validation complète du MVP. Les actions ci-dessous sont ordonnées par priorité ; chacune doit être réalisée et validée avant de passer à la suivante. Elles précisent les contrôles généraux des étapes 1 à 7 ci-dessous.
+
+#### Action A — Confiner les chemins du manifeste
+
+**But :** empêcher qu'un manifeste fasse lire des fichiers ou pilote une stack Compose hors du projet courant.
+
+- Valider `env.file`, `env.template` et `compose.file` après résolution par rapport à la racine du projet.
+- Refuser les chemins absolus, les chemins qui remontent au-dessus de la racine et les liens symboliques qui aboutissent hors du projet.
+- Retourner une erreur utilisateur sûre qui nomme le champ invalide sans afficher de contenu de fichier.
+- Ajouter des tests pour chemins relatifs normaux, `..`, chemins absolus, liens symboliques sortants, et confirmer que `check`, `up` et `down` ne lisent ni ne pilotent de ressource externe.
+
+**Fichiers concernés :** `src/portctl/config.py`, `src/portctl/services/env_check.py`, `src/portctl/services/docker.py`, `tests/test_config.py`, `tests/test_env_check.py`, `tests/test_docker.py`, `tests/test_cli.py`.
+
+**Critères d'acceptation :** aucun chemin fourni par le manifeste ne peut sortir de la racine du projet ; les erreurs sont actionnables et aucun fichier externe n'est lu ou transmis à Docker Compose.
+
+#### Action B — Rendre l'arrêt de processus sûr face aux courses de PID
+
+**But :** ne jamais envoyer un signal à un processus différent de celui que l'utilisateur a confirmé ou que `portctl` a démarré.
+
+- Pour `free`, réinspecter le port après confirmation et juste avant le signal ; refuser l'action si le PID ou le processus ne correspond plus à l'inspection initiale.
+- Pour les tunnels, enregistrer une identité de processus vérifiable (au minimum fournisseur, PID et identité de démarrage disponible sur la plateforme) et la revérifier avant tout signal.
+- Si l'identité ne peut pas être vérifiée de façon fiable sur une plateforme, refuser l'arrêt automatique et expliquer comment intervenir manuellement.
+- Ajouter des tests pour PID disparu, PID réutilisé, processus remplacé entre confirmation et signal, processus inattendu portant le même nom, refus de permission et arrêt gracieux.
+
+**Fichiers concernés :** `src/portctl/services/ports.py`, `src/portctl/services/tunnels.py`, `src/portctl/cli.py`, `src/portctl/tui/app.py`, `tests/test_ports.py`, `tests/test_tunnels.py`, `tests/test_cli.py`, `tests/test_tui.py`.
+
+**Critères d'acceptation :** aucun signal n'est envoyé sans vérification juste avant l'action ; un changement d'identité entraîne un refus sûr ; les tests ne tuent jamais de processus réel.
+
+#### Action C — Normaliser toutes les erreurs d'inspection des ports
+
+**But :** garantir des erreurs utilisateur propres pour `ss` comme pour son repli `lsof`.
+
+- Convertir les délais dépassés, permissions refusées, outils absents et erreurs système en `PortInspectionError` avec une indication de correction.
+- Préserver la distinction entre port libre et échec d'inspection : une erreur ne doit jamais être présentée comme un port libre.
+- Tester chaque cas pour `ss` et `lsof`, y compris l'absence des deux outils et les codes de retour pertinents.
+
+**Fichiers concernés :** `src/portctl/services/ports.py`, `src/portctl/cli.py`, `src/portctl/tui/app.py`, `tests/test_ports.py`.
+
+**Critères d'acceptation :** aucune exception brute ou stack trace n'est présentée à l'utilisateur ; la CLI retourne un code non nul et la TUI affiche un état `UNKNOWN` explicite en cas d'échec.
+
+#### Action D — Fermer les lacunes du preflight `.env`
+
+**But :** rendre le résultat déterministe pour les fichiers absents, illisibles, mal formés et contenant des doublons.
+
+- Détecter les lignes mal formées et les signaler sans jamais inclure leur valeur dans l'erreur.
+- Vérifier le comportement pour permissions insuffisantes, erreur d'encodage, doublons dans le modèle et doublons dans `.env`.
+- Confirmer que seules les clés et leur statut sont exposés dans CLI, TUI et logs.
+
+**Fichiers concernés :** `src/portctl/services/env_check.py`, `tests/test_env_check.py`, `tests/test_log_redaction.py`, `tests/test_cli.py`, `tests/test_tui.py`.
+
+**Critères d'acceptation :** chaque anomalie est signalée de façon déterministe ; aucune valeur d'environnement n'apparaît dans les résultats, erreurs ou sorties testées.
+
+#### Action E — Fixer une politique sûre pour les logs Docker
+
+**But :** aligner le comportement réel sur l'exigence « ne jamais afficher les valeurs de secrets » sans présenter une redaction partielle comme une garantie.
+
+- Considérer les logs de services comme des données non fiables : par défaut, ne pas afficher de logs Docker bruts tant qu'une politique ne peut pas satisfaire l'exigence de confidentialité.
+- Si l'affichage des logs est conservé comme option, la rendre explicitement activable par l'utilisateur, l'accompagner d'un avertissement visible et documenter précisément les limites de redaction.
+- Tester les valeurs dotenv exactes, échappées, répétées, les fichiers `.env` absents/illisibles et les logs qui contiennent des données sensibles.
+- Mettre à jour le README et les textes TUI pour qu'ils ne promettent pas une protection absolue non démontrée.
+
+**Fichiers concernés :** `src/portctl/services/env_check.py`, `src/portctl/tui/app.py`, `tests/test_log_redaction.py`, `tests/test_tui.py`, `README.md`.
+
+**Critères d'acceptation :** le mode par défaut respecte l'exigence de confidentialité ; un `.env` illisible ne provoque jamais l'affichage de logs bruts ; documentation, interface et tests décrivent le même comportement.
+
+#### Action F — Fiabiliser `up` et terminer les parcours CLI/TUI
+
+**But :** rendre les opérations prévisibles, cohérentes et testées de bout en bout sans dépendre d'un démon Docker réel.
+
+- Rendre `up` idempotent : un second lancement ne doit pas échouer à cause des ports publiés par les services du projet ; distinguer ces ports des conflits externes ou définir une stratégie équivalente testée.
+- Quand la sélection d'un service change dans la TUI, arrêter proprement l'ancien flux de logs et suivre le service sélectionné.
+- Afficher les ports publiés par Compose quand ils sont disponibles dans l'état des services.
+- Demander confirmation avant les actions destructrices de la TUI, notamment `down`, et vérifier les codes de sortie de `check` (`0` succès, `1` échec).
+- Ajouter des tests CLI/TUI avec dépendances simulées pour `check`, `up`, `down`, confirmations, erreurs Docker, rafraîchissement, sélection de service et fermeture des processus de logs.
+
+**Fichiers concernés :** `src/portctl/cli.py`, `src/portctl/services/docker.py`, `src/portctl/tui/app.py`, `tests/test_cli.py`, `tests/test_docker.py`, `tests/test_tui.py`.
+
+**Critères d'acceptation :** les parcours spécifiés sont couverts par des tests automatisés ; `up` peut être relancé sans faux conflit ; les flux de logs précédents sont terminés ; aucune action destructive TUI ne part sans confirmation.
+
+#### Action G — Valider la livraison du MVP
+
+**But :** établir un état final reproductible après les actions A à F.
+
+- Exécuter `uv run pytest`, `uv run portctl --help` et vérifier l'installation éditable dans l'environnement du projet.
+- Relire le diff, inspecter les sorties utilisateur et vérifier qu'aucun secret ou artefact temporaire n'a été ajouté.
+- Tester séparément les intégrations réelles disponibles (Docker, `ss`/`lsof`, binaire de tunnel) et noter celles qui n'ont pas pu être vérifiées.
+- Mettre à jour README et plan avec les résultats, limites et dépendances constatées.
+
+**Critères d'acceptation :** suite complète verte, aide et installation vérifiées, diff limité aux actions validées et limites des intégrations réelles clairement documentées.
+
 ### Étape 1 — Auditer le socle et le manifeste
 
 **But :** confirmer que la configuration chargée depuis `portctl.yaml` et l’auto-détection sont cohérentes.
@@ -123,4 +215,4 @@ Ne pas ajouter de fonctionnalités V2. Ne pas modifier directement le contenu in
 
 ## État actuel
 
-Le MVP possède déjà une implémentation initiale et une suite de tests. La première tâche selon cette démarche est **l’Étape 0 : vérifier l’état Git et relancer les tests**, puis **l’Étape 1 : auditer le socle existant**. Les étapes suivantes servent de grille de vérification et de progression, pas d’autorisation à réécrire les composants déjà présents.
+Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. Les actions A à G ci-dessus restent à réaliser ; la prochaine est **l'Action A — confiner les chemins du manifeste**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
