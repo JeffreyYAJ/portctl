@@ -4,12 +4,13 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from portctl.services.ports import PortInspectionError, process_identity, terminate_process
 
 
 class TunnelError(Exception):
@@ -22,6 +23,7 @@ class TunnelInfo:
     port: int
     pid: int
     url: str
+    identity: str | None = None
 
 
 _URL_PATTERN = re.compile(r"https://[A-Za-z0-9.-]+")
@@ -55,6 +57,7 @@ def _read_state(path: Path) -> list[TunnelInfo]:
         if not isinstance(item, dict):
             continue
         provider, port, pid, url = item.get("provider"), item.get("port"), item.get("pid"), item.get("url")
+        identity = item.get("identity")
         if (
             provider not in {"cloudflared", "ngrok"}
             or not all(isinstance(value, int) and not isinstance(value, bool) for value in (port, pid))
@@ -64,7 +67,7 @@ def _read_state(path: Path) -> list[TunnelInfo]:
             continue
         if not isinstance(url, str) or not url.startswith("https://"):
             continue
-        records.append(TunnelInfo(provider, port, pid, url))
+        records.append(TunnelInfo(provider, port, pid, url, identity if isinstance(identity, str) and identity else None))
     return records
 
 
@@ -110,6 +113,20 @@ def _process_is_expected(pid: int, provider: str) -> bool:
     return result.returncode == 0 and process_name == provider
 
 
+def _record_is_active(record: TunnelInfo) -> bool:
+    if not _process_running(record.pid):
+        return False
+    if record.identity is None:
+        raise TunnelError(
+            f"L'identité du tunnel PID {record.pid} n'est pas enregistrée; arrêt automatique refusé. "
+            "Vérifie puis arrête manuellement ce processus avant de supprimer son ancien fichier de suivi."
+        )
+    return (
+        _process_is_expected(record.pid, record.provider)
+        and process_identity(record.pid) == record.identity
+    )
+
+
 def _extract_public_url(text: str, provider: str) -> str | None:
     if provider == "cloudflared":
         matches = re.findall(r"https://[A-Za-z0-9.-]+\.trycloudflare\.com", text)
@@ -131,16 +148,21 @@ def _extract_public_url(text: str, provider: str) -> str | None:
 def _terminate_tunnel(record: TunnelInfo) -> None:
     if not _process_running(record.pid):
         return
-    if not _process_is_expected(record.pid, record.provider):
+    if record.identity is None:
+        raise TunnelError(
+            f"L'identité du tunnel PID {record.pid} n'est pas vérifiable; arrêt automatique refusé."
+        )
+    if (
+        not _process_is_expected(record.pid, record.provider)
+        or process_identity(record.pid) != record.identity
+    ):
         raise TunnelError(f"Le PID {record.pid} ne correspond plus au tunnel {record.provider}; arrêt automatique refusé.")
     try:
-        os.killpg(record.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return
-    except PermissionError as exc:
-        raise TunnelError(f"Permission refusée pour arrêter le tunnel PID {record.pid}.") from exc
-    except OSError as exc:
-        raise TunnelError(f"Impossible d'arrêter le tunnel PID {record.pid}.") from exc
+        terminate_process(record.pid, expected_identity=record.identity)
+    except PortInspectionError as exc:
+        if not _process_running(record.pid):
+            return
+        raise TunnelError(str(exc)) from None
 
 
 def start_tunnel(root: Path, provider: str, port: int) -> TunnelInfo:
@@ -163,6 +185,16 @@ def start_tunnel(root: Path, provider: str, port: int) -> TunnelInfo:
     try:
         with log_path.open("w", encoding="utf-8") as output:
             process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+        identity = process_identity(process.pid)
+        if identity is None:
+            if process.poll() is None:
+                try:
+                    process.terminate()
+                except OSError:
+                    pass
+            raise TunnelError(
+                f"Impossible de vérifier l'identité du processus {provider}; le tunnel ne sera pas suivi."
+            )
         deadline = time.monotonic() + _START_TIMEOUT_SECONDS
         url: str | None = None
         while time.monotonic() < deadline:
@@ -178,28 +210,24 @@ def start_tunnel(root: Path, provider: str, port: int) -> TunnelInfo:
             time.sleep(0.2)
         if url is None:
             try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except OSError:
+                terminate_process(process.pid, expected_identity=identity)
+            except PortInspectionError:
                 pass
             raise TunnelError(
                 f"{provider} n'a pas fourni d'URL publique après {_START_TIMEOUT_SECONDS} secondes. "
                 "Vérifie le binaire, le réseau et l'authentification ngrok si utilisée."
             )
 
-        record = TunnelInfo(provider=provider, port=port, pid=process.pid, url=url)
+        record = TunnelInfo(provider=provider, port=port, pid=process.pid, url=url, identity=identity)
         state_path = _state_path(root)
         try:
-            records = [
-                item
-                for item in _read_state(state_path)
-                if _process_running(item.pid) and _process_is_expected(item.pid, item.provider)
-            ]
+            records = [item for item in _read_state(state_path) if _record_is_active(item)]
             records.append(record)
             _write_state(state_path, records)
         except TunnelError:
             try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except OSError:
+                terminate_process(process.pid, expected_identity=identity)
+            except PortInspectionError:
                 pass
             raise
         return record
@@ -214,11 +242,7 @@ def start_tunnel(root: Path, provider: str, port: int) -> TunnelInfo:
 def active_tunnels(root: Path) -> list[TunnelInfo]:
     state_path = _state_path(root)
     records = _read_state(state_path)
-    active = [
-        record
-        for record in records
-        if _process_running(record.pid) and _process_is_expected(record.pid, record.provider)
-    ]
+    active = [record for record in records if _record_is_active(record)]
     if len(active) != len(records):
         _write_state(state_path, active)
     return active

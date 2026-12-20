@@ -6,6 +6,7 @@ from textual.widgets import DataTable, Static
 from portctl.models import EnvConfig, PortConfig, ProjectConfig
 from portctl.tui import app as tui_module
 from portctl.tui.app import PortctlTui
+from portctl.services.ports import PortOccupant
 
 
 def test_tui_mounts_summary_and_declared_ports(tmp_path: Path, monkeypatch) -> None:
@@ -26,3 +27,35 @@ def test_tui_mounts_summary_and_declared_ports(tmp_path: Path, monkeypatch) -> N
             assert table.row_count == 1
 
     asyncio.run(run_app())
+
+
+def test_tui_free_port_refuses_process_replaced_after_confirmation(tmp_path: Path, monkeypatch) -> None:
+    inspections = iter(
+        [
+            [PortOccupant(port=8080, pid=4321, process="python")],
+            [PortOccupant(port=8080, pid=9876, process="other")],
+        ]
+    )
+    terminated: list[int] = []
+
+    async def no_refresh(self) -> None:
+        return None
+
+    async def confirm(self, screen) -> bool:
+        return True
+
+    monkeypatch.setattr(PortctlTui, "refresh_state", no_refresh)
+    monkeypatch.setattr(PortctlTui, "push_screen_wait", confirm)
+    monkeypatch.setattr(tui_module, "inspect_port", lambda port: next(inspections))
+    monkeypatch.setattr(tui_module, "process_identity", lambda pid: "original-instance")
+    monkeypatch.setattr(tui_module, "terminate_process", lambda pid, identity: terminated.append(pid))
+
+    config = ProjectConfig(project="demo", env=EnvConfig(), ports=[PortConfig("API", 8080)])
+
+    async def run_action() -> None:
+        async with PortctlTui(tmp_path, config).run_test() as pilot:
+            await pilot.app.action_free_port()
+
+    asyncio.run(run_action())
+
+    assert terminated == []

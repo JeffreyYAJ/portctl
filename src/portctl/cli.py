@@ -8,7 +8,7 @@ from portctl.config import ConfigError, load_config, write_detected_manifest
 from portctl.models import ProjectConfig
 from portctl.services.docker import DockerError, check_daemon, compose_down, compose_up
 from portctl.services.env_check import check_environment
-from portctl.services.ports import PortInspectionError, inspect_port, terminate_process
+from portctl.services.ports import PortInspectionError, inspect_port, process_identity, terminate_process
 from portctl.services.tunnels import TunnelError, start_tunnel, stop_tunnels
 from portctl.tui.app import PortctlTui
 
@@ -127,10 +127,25 @@ def free(
             console.print(f"Port {port} occupé par {occupant.process}, PID non accessible.")
             continue
         console.print(f"Port {port} occupé par {occupant.process} (PID {occupant.pid}).")
+        identity = process_identity(occupant.pid)
+        if identity is None:
+            console.print(f"Identité du processus {occupant.pid} non vérifiable; arrêt automatique refusé.")
+            continue
         if not typer.confirm(f"Envoyer SIGTERM au processus {occupant.pid} ?", default=False):
             continue
         try:
-            terminate_process(occupant.pid)
+            current_occupants = inspect_port(port)
+        except PortInspectionError as exc:
+            console.print(f"[red]Erreur :[/red] {exc}")
+            raise typer.Exit(code=1) from None
+        if not any(
+            current.pid == occupant.pid and current.process == occupant.process
+            for current in current_occupants
+        ):
+            console.print(f"Le processus sur le port {port} a changé; aucun signal n'a été envoyé.")
+            continue
+        try:
+            terminate_process(occupant.pid, expected_identity=identity)
         except PortInspectionError as exc:
             console.print(f"[red]Erreur :[/red] {exc}")
             raise typer.Exit(code=1) from None

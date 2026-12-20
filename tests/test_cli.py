@@ -5,6 +5,7 @@ from typer.testing import CliRunner
 
 from portctl import cli as cli_module
 from portctl.cli import app
+from portctl.services.ports import PortOccupant
 
 runner = CliRunner()
 
@@ -71,3 +72,22 @@ def test_project_commands_reject_external_manifest_paths_before_actions(
     assert result.exit_code == 1
     output = " ".join(result.stdout.split())
     assert "dossier du projet" in output
+
+
+def test_free_reinspects_port_after_confirmation_and_refuses_replaced_process(monkeypatch) -> None:
+    inspections = iter(
+        [
+            [PortOccupant(port=8080, pid=4321, process="python")],
+            [PortOccupant(port=8080, pid=9876, process="other")],
+        ]
+    )
+    terminated: list[int] = []
+    monkeypatch.setattr(cli_module, "inspect_port", lambda port: next(inspections))
+    monkeypatch.setattr(cli_module, "process_identity", lambda pid: "original-instance")
+    monkeypatch.setattr(cli_module, "terminate_process", lambda pid, **kwargs: terminated.append(pid))
+
+    result = runner.invoke(app, ["free", "8080"], input="y\n")
+
+    assert result.exit_code == 0
+    assert "a changé" in result.stdout
+    assert terminated == []

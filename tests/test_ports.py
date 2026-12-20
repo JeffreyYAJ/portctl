@@ -1,8 +1,11 @@
 import subprocess
+import signal
+from pathlib import Path
 
 import pytest
 
-from portctl.services.ports import PortInspectionError, inspect_port
+from portctl.services import ports
+from portctl.services.ports import PortInspectionError, inspect_port, terminate_process
 
 
 def test_inspect_port_parses_linux_ss_without_exposing_arguments(monkeypatch) -> None:
@@ -39,3 +42,69 @@ def test_inspect_port_falls_back_to_lsof(monkeypatch) -> None:
 def test_inspect_port_rejects_invalid_port() -> None:
     with pytest.raises(PortInspectionError, match="1 et 65535"):
         inspect_port(65536)
+
+
+def test_process_identity_uses_linux_boot_id_and_start_ticks(monkeypatch) -> None:
+    tail = ["S", *(["0"] * 18), "987654"]
+
+    def fake_read_text(path, **kwargs):
+        if str(path) == "/proc/sys/kernel/random/boot_id":
+            return "boot-token\n"
+        if str(path) == "/proc/4321/stat":
+            return f"4321 (python worker) {' '.join(tail)}"
+        raise FileNotFoundError
+
+    monkeypatch.setattr(ports.sys, "platform", "linux")
+    monkeypatch.setattr(Path, "read_text", fake_read_text)
+
+    assert ports.process_identity(4321) == "linux:boot-token:987654"
+
+
+def test_terminate_process_requires_a_captured_identity(monkeypatch) -> None:
+    monkeypatch.setattr(ports.os, "kill", lambda *args: pytest.fail("SIGTERM ne doit pas être envoyé"))
+
+    with pytest.raises(PortInspectionError, match="Identité.*non vérifiable"):
+        terminate_process(4321)
+
+
+def test_terminate_process_refuses_changed_identity(monkeypatch) -> None:
+    monkeypatch.setattr(ports.sys, "platform", "darwin")
+    monkeypatch.setattr(ports, "process_identity", lambda pid: "new-instance")
+    monkeypatch.setattr(ports.os, "kill", lambda *args: pytest.fail("SIGTERM ne doit pas être envoyé"))
+
+    with pytest.raises(PortInspectionError, match="a changé depuis l'inspection"):
+        terminate_process(4321, expected_identity="old-instance")
+
+
+def test_terminate_process_uses_pidfd_for_verified_linux_process(monkeypatch) -> None:
+    if not hasattr(ports.os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
+        pytest.skip("pidfd n'est pas disponible dans cet environnement")
+
+    calls: list[tuple] = []
+    monkeypatch.setattr(ports.sys, "platform", "linux")
+    monkeypatch.setattr(ports, "process_identity", lambda pid: "same-instance")
+    monkeypatch.setattr(ports.os, "pidfd_open", lambda pid, flags: 99)
+    monkeypatch.setattr(signal, "pidfd_send_signal", lambda fd, sig: calls.append((fd, sig)))
+    monkeypatch.setattr(ports.os, "close", lambda fd: calls.append(("close", fd)))
+
+    terminate_process(4321, expected_identity="same-instance")
+
+    assert calls == [(99, signal.SIGTERM), ("close", 99)]
+
+
+def test_terminate_process_closes_pidfd_without_signaling_reused_pid(monkeypatch) -> None:
+    if not hasattr(ports.os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
+        pytest.skip("pidfd n'est pas disponible dans cet environnement")
+
+    calls: list[tuple] = []
+    identities = iter(("old-instance", "new-instance"))
+    monkeypatch.setattr(ports.sys, "platform", "linux")
+    monkeypatch.setattr(ports, "process_identity", lambda pid: next(identities))
+    monkeypatch.setattr(ports.os, "pidfd_open", lambda pid, flags: 99)
+    monkeypatch.setattr(signal, "pidfd_send_signal", lambda fd, sig: calls.append((fd, sig)))
+    monkeypatch.setattr(ports.os, "close", lambda fd: calls.append(("close", fd)))
+
+    with pytest.raises(PortInspectionError, match="a changé depuis l'inspection"):
+        terminate_process(4321, expected_identity="old-instance")
+
+    assert calls == [("close", 99)]

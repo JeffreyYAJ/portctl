@@ -4,7 +4,9 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 
 class PortInspectionError(Exception):
@@ -93,14 +95,69 @@ def inspect_port(port: int) -> list[PortOccupant]:
         raise PortInspectionError("L'inspection du port a dépassé le délai autorisé.") from exc
 
 
-def terminate_process(pid: int) -> None:
-    """Request graceful termination of a local process after explicit confirmation."""
+def process_identity(pid: int) -> str | None:
+    """Return a token that distinguishes a process instance from a reused PID."""
+    if isinstance(pid, bool) or pid <= 1:
+        return None
+
+    if sys.platform.startswith("linux"):
+        try:
+            boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+            fields_after_name = stat.rsplit(")", 1)[1].split()
+            if not boot_id or len(fields_after_name) <= 19:
+                return None
+            return f"linux:{boot_id}:{fields_after_name[19]}"
+        except (OSError, UnicodeError, IndexError):
+            return None
+
+    if sys.platform == "darwin":
+        try:
+            result = subprocess.run(
+                ["ps", "-p", str(pid), "-o", "lstart=", "-o", "comm="],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=3,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        identity = " ".join(result.stdout.split())
+        return f"darwin:{identity}" if result.returncode == 0 and identity else None
+
+    return None
+
+
+def terminate_process(pid: int, expected_identity: str | None = None) -> None:
+    """Send SIGTERM only if the PID still refers to the inspected process."""
     if isinstance(pid, bool) or pid <= 1:
         raise PortInspectionError("PID invalide : le processus système ne peut pas être terminé ici.")
     if pid == os.getpid():
         raise PortInspectionError("Refus de terminer le processus portctl lui-même.")
+
+    if not expected_identity:
+        raise PortInspectionError(f"Identité du processus {pid} non vérifiable; arrêt automatique refusé.")
+
+    use_pidfd = (
+        sys.platform.startswith("linux")
+        and hasattr(os, "pidfd_open")
+        and hasattr(signal, "pidfd_send_signal")
+    )
     try:
-        os.kill(pid, signal.SIGTERM)
+        if use_pidfd:
+            pidfd = os.pidfd_open(pid, 0)
+            try:
+                if process_identity(pid) != expected_identity:
+                    raise PortInspectionError(f"Le processus {pid} a changé depuis l'inspection; arrêt refusé.")
+                signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+            finally:
+                os.close(pidfd)
+        else:
+            if process_identity(pid) != expected_identity:
+                raise PortInspectionError(f"Le processus {pid} a changé depuis l'inspection; arrêt refusé.")
+            os.kill(pid, signal.SIGTERM)
+    except PortInspectionError:
+        raise
     except ProcessLookupError as exc:
         raise PortInspectionError(f"Le processus {pid} n'existe plus.") from exc
     except PermissionError as exc:
