@@ -78,6 +78,31 @@ def test_detection_rejects_symlink_outside_project(tmp_path: Path) -> None:
         outside_template.unlink(missing_ok=True)
 
 
+@pytest.mark.parametrize(
+    ("section", "field", "filename", "outside_suffix"),
+    [
+        ("env", "file", "external.env", "outside.env"),
+        ("compose", "file", "external-compose.yaml", "outside-compose.yaml"),
+    ],
+)
+def test_manifest_rejects_symlink_paths_outside_project(
+    tmp_path: Path, section: str, field: str, filename: str, outside_suffix: str
+) -> None:
+    outside_file = tmp_path.parent / f"{tmp_path.name}-{outside_suffix}"
+    outside_file.write_text("TOKEN=must-not-read\n", encoding="utf-8")
+    (tmp_path / filename).symlink_to(outside_file)
+    (tmp_path / "portctl.yaml").write_text(
+        f"project: sample\n{section}:\n  {field}: {filename}\n",
+        encoding="utf-8",
+    )
+
+    try:
+        with pytest.raises(ConfigError, match="dossier du projet"):
+            load_config(tmp_path)
+    finally:
+        outside_file.unlink(missing_ok=True)
+
+
 def test_invalid_manifest_port_has_actionable_safe_error(tmp_path: Path) -> None:
     (tmp_path / "portctl.yaml").write_text(
         "project: sample\nports:\n  - name: API\n    port: 70000\n",
