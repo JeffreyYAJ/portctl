@@ -66,3 +66,14 @@ def test_missing_compose_file_has_safe_error(tmp_path: Path, monkeypatch) -> Non
 
     with pytest.raises(DockerError, match="Fichier Compose absent"):
         docker.compose_up(tmp_path, ComposeConfig(file="missing.yaml"))
+
+
+def test_compose_rejects_path_outside_project_before_running_docker(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        docker.shutil,
+        "which",
+        lambda _: pytest.fail("Docker ne doit pas être lancé pour un chemin refusé"),
+    )
+
+    with pytest.raises(DockerError, match="dossier du projet"):
+        docker.compose_up(tmp_path, ComposeConfig(file="../outside-compose.yaml"))

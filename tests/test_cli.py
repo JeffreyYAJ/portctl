@@ -1,7 +1,9 @@
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
+from portctl import cli as cli_module
 from portctl.cli import app
 
 runner = CliRunner()
@@ -37,3 +39,34 @@ def test_help_lists_init_command() -> None:
 
     assert result.exit_code == 0
     assert "init" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("command", "manifest_text"),
+    [
+        ("check", "project: sample\nenv:\n  file: ../outside.env\n"),
+        ("up", "project: sample\ncompose:\n  file: ../outside-compose.yaml\n"),
+        ("down", "project: sample\ncompose:\n  file: ../outside-compose.yaml\n"),
+    ],
+)
+def test_project_commands_reject_external_manifest_paths_before_actions(
+    tmp_path: Path, monkeypatch, command: str, manifest_text: str
+) -> None:
+    (tmp_path / "portctl.yaml").write_text(manifest_text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("Une action de service a été appelée malgré le chemin invalide")
+
+    monkeypatch.setattr(cli_module, "check_environment", unexpected_call)
+    monkeypatch.setattr(cli_module, "inspect_port", unexpected_call)
+    monkeypatch.setattr(cli_module, "check_daemon", unexpected_call)
+    monkeypatch.setattr(cli_module, "compose_up", unexpected_call)
+    monkeypatch.setattr(cli_module, "compose_down", unexpected_call)
+    monkeypatch.setattr(cli_module, "stop_tunnels", unexpected_call)
+    monkeypatch.setattr(cli_module, "PortctlTui", unexpected_call)
+
+    result = runner.invoke(app, [command])
+
+    assert result.exit_code == 1
+    assert "dossier du projet" in result.stdout

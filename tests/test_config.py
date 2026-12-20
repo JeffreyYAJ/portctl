@@ -45,6 +45,39 @@ def test_manifest_load_validates_and_preserves_supported_fields(tmp_path: Path) 
     assert config.tunnel is not None and config.tunnel.provider == "cloudflared"
 
 
+@pytest.mark.parametrize(
+    ("section", "field_value"),
+    [
+        ("env", "file: ../outside.env"),
+        ("env", "template: /etc/passwd"),
+        ("compose", "file: ../outside-compose.yaml"),
+    ],
+)
+def test_manifest_rejects_paths_outside_project(
+    tmp_path: Path, section: str, field_value: str
+) -> None:
+    if section == "env":
+        manifest_text = f"project: sample\nenv:\n  {field_value}\n"
+    else:
+        manifest_text = f"project: sample\ncompose:\n  {field_value}\n"
+    (tmp_path / "portctl.yaml").write_text(manifest_text, encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="dossier du projet"):
+        load_config(tmp_path)
+
+
+def test_detection_rejects_symlink_outside_project(tmp_path: Path) -> None:
+    outside_template = tmp_path.parent / f"{tmp_path.name}-outside.env.example"
+    outside_template.write_text("TOKEN=must-not-read\n", encoding="utf-8")
+    (tmp_path / ".env.example").symlink_to(outside_template)
+
+    try:
+        with pytest.raises(ConfigError, match="dossier du projet"):
+            detect_config(tmp_path)
+    finally:
+        outside_template.unlink(missing_ok=True)
+
+
 def test_invalid_manifest_port_has_actionable_safe_error(tmp_path: Path) -> None:
     (tmp_path / "portctl.yaml").write_text(
         "project: sample\nports:\n  - name: API\n    port: 70000\n",

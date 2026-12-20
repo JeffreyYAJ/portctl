@@ -37,3 +37,17 @@ def test_missing_env_files_are_actionable_errors(tmp_path: Path) -> None:
     )
     assert result.keys[0].status == "MISSING"
     assert not result.ok
+
+
+def test_environment_check_rejects_path_outside_project(tmp_path: Path) -> None:
+    outside_env = tmp_path.parent / f"{tmp_path.name}-outside.env"
+    outside_env.write_text("TOKEN=must-not-read\n", encoding="utf-8")
+
+    try:
+        result = check_environment(tmp_path, EnvConfig(file=str(outside_env)))
+    finally:
+        outside_env.unlink(missing_ok=True)
+
+    assert not result.ok
+    assert result.errors == ("« env.file » doit désigner un chemin relatif dans le dossier du projet.",)
+    assert "must-not-read" not in repr(result)
