@@ -69,4 +69,5 @@ def test_project_commands_reject_external_manifest_paths_before_actions(
     result = runner.invoke(app, [command])
 
     assert result.exit_code == 1
-    assert "dossier du projet" in result.stdout
+    output = " ".join(result.stdout.split())
+    assert "dossier du projet" in output
