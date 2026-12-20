@@ -16,6 +16,30 @@ class ConfigError(Exception):
     """A safe, user-facing configuration error."""
 
 
+def resolve_project_path(root: Path, configured_path: str, label: str) -> Path:
+    """Resolve a configured file path and ensure it stays inside the project."""
+    project_root = root.resolve()
+    relative_path = Path(configured_path)
+    if relative_path.is_absolute():
+        raise ConfigError(f"« {label} » doit rester dans le dossier du projet.")
+
+    try:
+        resolved_path = (project_root / relative_path).resolve()
+        resolved_path.relative_to(project_root)
+    except ValueError:
+        raise ConfigError(f"« {label} » doit rester dans le dossier du projet.") from None
+    except (OSError, RuntimeError) as exc:
+        raise ConfigError(f"Impossible de résoudre « {label} » dans le dossier du projet.") from exc
+    return resolved_path
+
+
+def _validate_project_paths(root: Path, config: ProjectConfig) -> None:
+    resolve_project_path(root, config.env.file, "env.file")
+    resolve_project_path(root, config.env.template, "env.template")
+    if config.compose is not None:
+        resolve_project_path(root, config.compose.file, "compose.file")
+
+
 def _mapping(value: Any, label: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ConfigError(f"La section « {label} » doit être un objet YAML.")
@@ -119,14 +143,19 @@ def _parse_manifest(data: Any) -> ProjectConfig:
 def detect_config(root: Path) -> ProjectConfig:
     """Build an in-memory configuration from conventional local project files."""
     root = root.resolve()
-    template = root / ".env.example"
+    template = resolve_project_path(root, ".env.example", "env.template")
     env = EnvConfig(required_keys=_keys_from_dotenv(template) if template.is_file() else [])
 
-    compose_path = next((root / name for name in COMPOSE_CANDIDATES if (root / name).is_file()), None)
+    compose_path = None
+    for name in COMPOSE_CANDIDATES:
+        candidate = resolve_project_path(root, name, "compose.file")
+        if candidate.is_file():
+            compose_path = candidate
+            break
     compose = None
     if compose_path is not None:
         compose = ComposeConfig(
-            file=compose_path.name,
+            file=compose_path.relative_to(root).as_posix(),
             services=_compose_services(compose_path),
         )
 
@@ -145,7 +174,9 @@ def load_config(root: Path) -> ProjectConfig:
             data = yaml.safe_load(stream)
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
         raise ConfigError(f"Impossible de lire {MANIFEST_NAME}. Vérifie sa syntaxe YAML.") from exc
-    return _parse_manifest(data)
+    config = _parse_manifest(data)
+    _validate_project_paths(root, config)
+    return config
 
 
 def write_detected_manifest(root: Path, *, force: bool = False) -> Path:

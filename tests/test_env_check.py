@@ -49,5 +49,5 @@ def test_environment_check_rejects_path_outside_project(tmp_path: Path) -> None:
         outside_env.unlink(missing_ok=True)
 
     assert not result.ok
-    assert result.errors == ("« env.file » doit désigner un chemin relatif dans le dossier du projet.",)
+    assert result.errors == ("« env.file » doit rester dans le dossier du projet.",)
     assert "must-not-read" not in repr(result)

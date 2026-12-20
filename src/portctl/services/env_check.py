@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dotenv.parser import parse_stream
 
+from portctl.config import ConfigError, resolve_project_path
 from portctl.models import EnvConfig
 
 
@@ -56,8 +57,12 @@ def redact_environment_values(text: str, env_path: Path) -> str:
 
 def check_environment(root: Path, config: EnvConfig) -> EnvCheckResult:
     root = root.resolve()
-    template_path = root / config.template
-    env_path = root / config.file
+    try:
+        template_path = resolve_project_path(root, config.template, "env.template")
+        env_path = resolve_project_path(root, config.file, "env.file")
+    except ConfigError as exc:
+        return EnvCheckResult((), (), (str(exc),))
+
     errors: list[str] = []
 
     template_keys: list[str] = []

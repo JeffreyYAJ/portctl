@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
+from portctl.config import ConfigError, resolve_project_path
 from portctl.models import ComposeConfig
 
 
@@ -66,7 +67,10 @@ def check_daemon() -> None:
 
 
 def _compose_args(config: ComposeConfig, action: list[str], root: Path) -> list[str]:
-    compose_file = root / config.file
+    try:
+        compose_file = resolve_project_path(root, config.file, "compose.file")
+    except ConfigError as exc:
+        raise DockerError(str(exc)) from None
     if not compose_file.is_file():
         raise DockerError(f"Fichier Compose absent : {config.file}. Corrige compose.file dans portctl.yaml.")
     return [_docker_command(), "compose", "-f", str(compose_file), *action]
