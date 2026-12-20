@@ -39,6 +39,8 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 #### Action A — Confiner les chemins du manifeste
 
+**État : terminé.** Les chemins `.env`, `.env.example` et Compose sont résolus et confinés à la racine du projet, y compris lors de l’auto-détection et aux frontières des services. Les tests ciblés et la suite complète passent (38 tests). Prochaine action : **Action B — Rendre l’arrêt de processus sûr face aux courses de PID**.
+
 **But :** empêcher qu'un manifeste fasse lire des fichiers ou pilote une stack Compose hors du projet courant.
 
 - Valider `env.file`, `env.template` et `compose.file` après résolution par rapport à la racine du projet.
@@ -215,4 +217,4 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 ## État actuel
 
-Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. Les actions A à G ci-dessus restent à réaliser ; la prochaine est **l'Action A — confiner les chemins du manifeste**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
+Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **L'Action A est terminée** ; sa validation fait maintenant passer la suite à 38 tests verts. La prochaine est **l'Action B — Rendre l'arrêt de processus sûr face aux courses de PID**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
