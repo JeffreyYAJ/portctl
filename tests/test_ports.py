@@ -44,6 +44,70 @@ def test_inspect_port_rejects_invalid_port() -> None:
         inspect_port(65536)
 
 
+def test_inspect_port_normalizes_ss_permission_error(monkeypatch) -> None:
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: (_ for _ in ()).throw(PermissionError))
+
+    with pytest.raises(PortInspectionError, match="Permission refusée.*ss"):
+        inspect_port(8080)
+
+
+def test_inspect_port_normalizes_lsof_timeout(monkeypatch) -> None:
+    def fake_run(command, **kwargs):
+        if command[0] == "ss":
+            raise FileNotFoundError
+        raise subprocess.TimeoutExpired(command, timeout=5)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(PortInspectionError, match="lsof.*dépassé le délai"):
+        inspect_port(8080)
+
+
+def test_inspect_port_normalizes_lsof_permission_error(monkeypatch) -> None:
+    def fake_run(command, **kwargs):
+        if command[0] == "ss":
+            raise FileNotFoundError
+        raise PermissionError
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(PortInspectionError, match="Permission refusée.*lsof"):
+        inspect_port(8080)
+
+
+def test_inspect_port_normalizes_lsof_system_error(monkeypatch) -> None:
+    def fake_run(command, **kwargs):
+        if command[0] == "ss":
+            raise FileNotFoundError
+        raise OSError("private low-level details")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(PortInspectionError, match="Impossible de lancer lsof") as error:
+        inspect_port(8080)
+
+    assert "private low-level details" not in str(error.value)
+
+
+def test_inspect_port_normalizes_lsof_nonzero_exit_code(monkeypatch) -> None:
+    def fake_run(command, **kwargs):
+        if command[0] == "ss":
+            raise FileNotFoundError
+        return subprocess.CompletedProcess(command, 2, stdout="", stderr="permission denied")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(PortInspectionError, match="lsof.*échoué"):
+        inspect_port(8080)
+
+
+def test_inspect_port_reports_when_both_inspection_tools_are_missing(monkeypatch) -> None:
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: (_ for _ in ()).throw(FileNotFoundError))
+
+    with pytest.raises(PortInspectionError, match="ss.*lsof"):
+        inspect_port(8080)
+
+
 def test_process_identity_uses_linux_boot_id_and_start_ticks(monkeypatch) -> None:
     tail = ["S", *(["0"] * 18), "987654"]
 
