@@ -1,5 +1,5 @@
-import subprocess
 import signal
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -45,7 +45,10 @@ def test_inspect_port_rejects_invalid_port() -> None:
 
 
 def test_inspect_port_normalizes_ss_permission_error(monkeypatch) -> None:
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: (_ for _ in ()).throw(PermissionError))
+    def fail_with_permission_error(*args, **kwargs):
+        raise PermissionError
+
+    monkeypatch.setattr(subprocess, "run", fail_with_permission_error)
 
     with pytest.raises(PortInspectionError, match="Permission refusée.*ss"):
         inspect_port(8080)
@@ -116,12 +119,14 @@ def test_inspect_port_normalizes_lsof_nonzero_exit_code(monkeypatch) -> None:
     def fake_run(command, **kwargs):
         if command[0] == "ss":
             raise FileNotFoundError
-        return subprocess.CompletedProcess(command, 2, stdout="", stderr="permission denied")
+        return subprocess.CompletedProcess(command, 2, stdout="", stderr="private low-level details")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
-    with pytest.raises(PortInspectionError, match="lsof.*échoué"):
+    with pytest.raises(PortInspectionError, match="lsof.*échoué") as error:
         inspect_port(8080)
+
+    assert "private low-level details" not in str(error.value)
 
 
 def test_inspect_port_accepts_lsof_no_match_exit_code(monkeypatch) -> None:
@@ -133,6 +138,18 @@ def test_inspect_port_accepts_lsof_no_match_exit_code(monkeypatch) -> None:
     monkeypatch.setattr(subprocess, "run", fake_run)
 
     assert inspect_port(8080) == []
+
+
+def test_inspect_port_does_not_treat_lsof_permission_denial_as_free_port(monkeypatch) -> None:
+    def fake_run(command, **kwargs):
+        if command[0] == "ss":
+            raise FileNotFoundError
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="Permission denied")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(PortInspectionError, match="Permission refusée.*lsof"):
+        inspect_port(8080)
 
 
 def test_inspect_port_reports_when_both_inspection_tools_are_missing(monkeypatch) -> None:
