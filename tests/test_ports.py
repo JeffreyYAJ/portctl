@@ -97,7 +97,7 @@ def test_terminate_process_closes_pidfd_without_signaling_reused_pid(monkeypatch
         pytest.skip("pidfd n'est pas disponible dans cet environnement")
 
     calls: list[tuple] = []
-    identities = iter(("old-instance", "new-instance"))
+    identities = iter(("new-instance",))
     monkeypatch.setattr(ports.sys, "platform", "linux")
     monkeypatch.setattr(ports, "process_identity", lambda pid: next(identities))
     monkeypatch.setattr(ports.os, "pidfd_open", lambda pid, flags: 99)

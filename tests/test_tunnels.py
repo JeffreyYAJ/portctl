@@ -119,7 +119,7 @@ def test_stop_tunnels_refuses_legacy_record_without_identity(tmp_path: Path, mon
         lambda *args, **kwargs: pytest.fail("Un ancien PID sans identité ne doit pas être signalé"),
     )
 
-    with pytest.raises(TunnelError, match="identité.*non vérifiable"):
+    with pytest.raises(TunnelError, match="identité.*pas vérifiable"):
         tunnels.stop_tunnels(tmp_path)
 
     assert state_path.read_text(encoding="utf-8") == original
