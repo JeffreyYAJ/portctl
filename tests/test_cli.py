@@ -91,3 +91,40 @@ def test_free_reinspects_port_after_confirmation_and_refuses_replaced_process(mo
     assert result.exit_code == 0
     assert "a changé" in result.stdout
     assert terminated == []
+
+
+def test_free_refuses_when_process_identity_is_unavailable(monkeypatch) -> None:
+    occupant = PortOccupant(port=8080, pid=4321, process="python")
+    terminated: list[int] = []
+    monkeypatch.setattr(cli_module, "inspect_port", lambda port: [occupant])
+    monkeypatch.setattr(cli_module, "process_identity", lambda pid: None)
+    monkeypatch.setattr(cli_module, "terminate_process", lambda pid, **kwargs: terminated.append(pid))
+    monkeypatch.setattr(
+        cli_module.typer,
+        "confirm",
+        lambda *args, **kwargs: pytest.fail("La confirmation ne doit pas être demandée sans identité fiable"),
+    )
+
+    result = runner.invoke(app, ["free", "8080"])
+
+    assert result.exit_code == 0
+    assert "non vérifiable" in result.stdout
+    assert terminated == []
+
+
+def test_free_signals_only_after_port_and_identity_still_match(monkeypatch) -> None:
+    occupant = PortOccupant(port=8080, pid=4321, process="python")
+    inspections = iter(([occupant], [occupant]))
+    terminated: list[tuple[int, str | None]] = []
+    monkeypatch.setattr(cli_module, "inspect_port", lambda port: next(inspections))
+    monkeypatch.setattr(cli_module, "process_identity", lambda pid: "same-instance")
+    monkeypatch.setattr(
+        cli_module,
+        "terminate_process",
+        lambda pid, expected_identity=None: terminated.append((pid, expected_identity)),
+    )
+
+    result = runner.invoke(app, ["free", "8080"], input="y\n")
+
+    assert result.exit_code == 0
+    assert terminated == [(4321, "same-instance")]

@@ -59,3 +59,32 @@ def test_tui_free_port_refuses_process_replaced_after_confirmation(tmp_path: Pat
     asyncio.run(run_action())
 
     assert terminated == []
+
+
+def test_tui_free_port_refuses_when_identity_is_unavailable(tmp_path: Path, monkeypatch) -> None:
+    occupant = PortOccupant(port=8080, pid=4321, process="python")
+    terminated: list[int] = []
+    inspected: list[int] = []
+
+    async def no_refresh(self) -> None:
+        return None
+
+    async def unexpected_confirmation(self, screen) -> bool:
+        raise AssertionError("La confirmation ne doit pas être demandée sans identité fiable")
+
+    monkeypatch.setattr(PortctlTui, "refresh_state", no_refresh)
+    monkeypatch.setattr(PortctlTui, "push_screen_wait", unexpected_confirmation)
+    monkeypatch.setattr(tui_module, "inspect_port", lambda port: inspected.append(port) or [occupant])
+    monkeypatch.setattr(tui_module, "process_identity", lambda pid: None)
+    monkeypatch.setattr(tui_module, "terminate_process", lambda pid, identity: terminated.append(pid))
+
+    config = ProjectConfig(project="demo", env=EnvConfig(), ports=[PortConfig("API", 8080)])
+
+    async def run_action() -> None:
+        async with PortctlTui(tmp_path, config).run_test() as pilot:
+            await pilot.app.action_free_port()
+
+    asyncio.run(run_action())
+
+    assert inspected == [8080]
+    assert terminated == []
