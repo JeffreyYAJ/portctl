@@ -54,6 +54,8 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 #### Action B — Rendre l'arrêt de processus sûr face aux courses de PID
 
+**État : terminé.** `free` et la TUI recapturent le port après confirmation et comparent PID/nom ; l’identité de démarrage est revérifiée juste avant SIGTERM. Sous Linux, l’identité inclut le boot ID et le temps de démarrage `/proc`, puis le signal passe par un pidfd quand disponible. Les tunnels enregistrent cette identité et refusent les anciennes entrées actives qui n’en ont pas. Les tests de courses et de PID recyclés sont simulés ; aucun processus réel n’a été arrêté. Suite complète : 51 tests verts. Prochaine action : **Action C — Normaliser toutes les erreurs d'inspection des ports**.
+
 **But :** ne jamais envoyer un signal à un processus différent de celui que l'utilisateur a confirmé ou que `portctl` a démarré.
 
 - Pour `free`, réinspecter le port après confirmation et juste avant le signal ; refuser l'action si le PID ou le processus ne correspond plus à l'inspection initiale.
@@ -217,4 +219,4 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 ## État actuel
 
-Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **L'Action A est terminée** ; sa validation fait maintenant passer la suite à 38 tests verts. La prochaine est **l'Action B — Rendre l'arrêt de processus sûr face aux courses de PID**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
+Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **Les Actions A et B sont terminées** ; la suite complète compte maintenant 51 tests verts. La prochaine est **l'Action C — Normaliser toutes les erreurs d'inspection des ports**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
