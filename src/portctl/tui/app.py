@@ -154,31 +154,13 @@ class PortctlTui(App[None]):
         if docker_error:
             self._write_log(f"Docker : {docker_error}")
         for error in env_result.errors:
-                identity = await asyncio.to_thread(process_identity, occupant.pid)
-                if identity is None:
-                    self._write_log(f"Identité du PID {occupant.pid} non vérifiable; arrêt automatique refusé.")
-                    return
             self._write_log(f"ENV : {error}")
         if not env_ok:
             for item in env_result.keys:
                 self._write_log(f"ENV {item.key}: {item.status}")
             for key in env_result.duplicate_keys:
-                        current_occupants = await asyncio.to_thread(inspect_port, port_config.port)
-
-                        self._write_log(f"Nouvelle inspection impossible : {exc}")
-                        return
-                    if not any(
-                        current.pid == occupant.pid and current.process == occupant.process
-                        for current in current_occupants
-                    ):
-                        self._write_log(f"Le processus sur le port {port_config.port} a changé; aucun signal n'a été envoyé.")
-                        return
-                    try:
-                        await asyncio.to_thread(terminate_process, occupant.pid, identity)
-                    except PortInspectionError as exc:
-                        self._write_log(f"Arrêt impossible : {exc}")
-                        return
-                    self._write_log(f"SIGTERM envoyé au PID {occupant.pid}.")
+                self._write_log(f"ENV {key}: DUPLICATE")
+        tunnel_status = self.query_one("#tunnel-status", Static)
         if tunnel_records:
             tunnel_status.update("TUNNEL ACTIF — " + " | ".join(f"{item.port} → {item.url}" for item in tunnel_records))
         else:
@@ -284,14 +266,30 @@ class PortctlTui(App[None]):
             if occupant.pid is None:
                 self._write_log(f"Port {port_config.port} occupé par {occupant.process}; PID non accessible.")
                 return
+            identity = await asyncio.to_thread(process_identity, occupant.pid)
+            if identity is None:
+                self._write_log(f"Identité du PID {occupant.pid} non vérifiable; arrêt automatique refusé.")
+                return
             confirmed = await self.push_screen_wait(
                 ConfirmScreen(f"Envoyer SIGTERM à {occupant.process} (PID {occupant.pid}) sur le port {port_config.port} ?")
             )
             if confirmed:
                 try:
-                    await asyncio.to_thread(terminate_process, occupant.pid)
-                    self._write_log(f"SIGTERM envoyé au PID {occupant.pid}.")
+                    current_occupants = await asyncio.to_thread(inspect_port, port_config.port)
+                except PortInspectionError as exc:
+                    self._write_log(f"Nouvelle inspection impossible : {exc}")
+                    return
+                if not any(
+                    current.pid == occupant.pid and current.process == occupant.process
+                    for current in current_occupants
+                ):
+                    self._write_log(f"Le processus sur le port {port_config.port} a changé; aucun signal n'a été envoyé.")
+                    return
+                try:
+                    await asyncio.to_thread(terminate_process, occupant.pid, identity)
                 except PortInspectionError as exc:
                     self._write_log(f"Arrêt impossible : {exc}")
+                    return
+                self._write_log(f"SIGTERM envoyé au PID {occupant.pid}.")
             return
         self._write_log("Aucun conflit de port déclaré.")
