@@ -6,7 +6,7 @@ from textual.widgets import DataTable, Static
 from portctl.models import EnvConfig, PortConfig, ProjectConfig
 from portctl.tui import app as tui_module
 from portctl.tui.app import PortctlTui
-from portctl.services.ports import PortOccupant
+from portctl.services.ports import PortInspectionError, PortOccupant
 
 
 def test_tui_mounts_summary_and_declared_ports(tmp_path: Path, monkeypatch) -> None:
@@ -88,3 +88,22 @@ def test_tui_free_port_refuses_when_identity_is_unavailable(tmp_path: Path, monk
 
     assert inspected == [8080]
     assert terminated == []
+
+
+def test_tui_marks_port_unknown_when_inspection_fails(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(tui_module, "check_daemon", lambda: None)
+    monkeypatch.setattr(tui_module, "active_tunnels", lambda root: [])
+    monkeypatch.setattr(
+        tui_module,
+        "inspect_port",
+        lambda port: (_ for _ in ()).throw(PortInspectionError("ss failed")),
+    )
+    config = ProjectConfig(project="demo", env=EnvConfig(), ports=[PortConfig("API", 8080)])
+
+    async def run_app() -> None:
+        async with PortctlTui(tmp_path, config).run_test() as pilot:
+            await pilot.pause()
+            table = pilot.app.query_one("#services", DataTable)
+            assert table.get_row_at(0)[3] == "UNKNOWN"
+
+    asyncio.run(run_app())

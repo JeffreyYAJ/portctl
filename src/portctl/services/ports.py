@@ -29,16 +29,44 @@ def _validate_port(port: int) -> None:
         raise PortInspectionError("Le port doit être compris entre 1 et 65535.")
 
 
+def _run_inspection_tool(tool: str, command: list[str]) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except FileNotFoundError:
+        raise
+    except subprocess.TimeoutExpired as exc:
+        raise PortInspectionError(f"L'inspection avec {tool} a dépassé le délai autorisé.") from exc
+    except PermissionError as exc:
+        raise PortInspectionError(
+            f"Permission refusée pendant l'inspection avec {tool}. Vérifie les droits d'accès aux informations réseau."
+        ) from exc
+    except OSError as exc:
+        raise PortInspectionError(
+            f"Impossible de lancer {tool}. Vérifie son installation et les permissions du système."
+        ) from exc
+
+
+def _check_inspection_result(tool: str, result: subprocess.CompletedProcess[str]) -> None:
+    if "permission denied" in result.stderr.lower():
+        raise PortInspectionError(
+            f"Permission refusée pendant l'inspection avec {tool}. Vérifie les droits d'accès aux informations réseau."
+        )
+    accepted_codes = (0, 1) if tool == "lsof" else (0,)
+    if result.returncode not in accepted_codes:
+        raise PortInspectionError(
+            f"L'outil {tool} a échoué lors de l'inspection. Vérifie son installation et ses permissions."
+        )
+
+
 def _inspect_with_ss(port: int) -> list[PortOccupant]:
-    result = subprocess.run(
-        ["ss", "-H", "-ltnp", f"sport = :{port}"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=5,
-    )
-    if result.returncode != 0:
-        raise PortInspectionError("Impossible d'inspecter les ports avec ss.")
+    result = _run_inspection_tool("ss", ["ss", "-H", "-ltnp", f"sport = :{port}"])
+    _check_inspection_result("ss", result)
 
     occupants: list[PortOccupant] = []
     for line in result.stdout.splitlines():
@@ -55,15 +83,8 @@ def _inspect_with_ss(port: int) -> list[PortOccupant]:
 
 
 def _inspect_with_lsof(port: int) -> list[PortOccupant]:
-    result = subprocess.run(
-        ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpc"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=5,
-    )
-    if result.returncode not in (0, 1):
-        raise PortInspectionError("Impossible d'inspecter les ports avec lsof.")
+    result = _run_inspection_tool("lsof", ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpc"])
+    _check_inspection_result("lsof", result)
 
     process = "processus inconnu"
     pid: int | None = None
@@ -90,9 +111,7 @@ def inspect_port(port: int) -> list[PortOccupant]:
         try:
             return _inspect_with_lsof(port)
         except FileNotFoundError as exc:
-            raise PortInspectionError("Outil d'inspection absent. Installe ss (iproute2) ou lsof.") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise PortInspectionError("L'inspection du port a dépassé le délai autorisé.") from exc
+            raise PortInspectionError("Outils d'inspection absents. Installe ss (iproute2) ou lsof.") from exc
 
 
 def process_identity(pid: int) -> str | None:

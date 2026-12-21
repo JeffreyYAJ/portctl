@@ -51,6 +51,29 @@ def test_inspect_port_normalizes_ss_permission_error(monkeypatch) -> None:
         inspect_port(8080)
 
 
+def test_inspect_port_normalizes_ss_timeout(monkeypatch) -> None:
+    def fail_with_timeout(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, timeout=5)
+
+    monkeypatch.setattr(subprocess, "run", fail_with_timeout)
+
+    with pytest.raises(PortInspectionError, match="ss.*dépassé le délai"):
+        inspect_port(8080)
+
+
+def test_inspect_port_normalizes_ss_nonzero_exit_code(monkeypatch) -> None:
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 2, stdout="", stderr="private details"),
+    )
+
+    with pytest.raises(PortInspectionError, match="ss.*échoué") as error:
+        inspect_port(8080)
+
+    assert "private details" not in str(error.value)
+
+
 def test_inspect_port_normalizes_lsof_timeout(monkeypatch) -> None:
     def fake_run(command, **kwargs):
         if command[0] == "ss":
@@ -99,6 +122,17 @@ def test_inspect_port_normalizes_lsof_nonzero_exit_code(monkeypatch) -> None:
 
     with pytest.raises(PortInspectionError, match="lsof.*échoué"):
         inspect_port(8080)
+
+
+def test_inspect_port_accepts_lsof_no_match_exit_code(monkeypatch) -> None:
+    def fake_run(command, **kwargs):
+        if command[0] == "ss":
+            raise FileNotFoundError
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    assert inspect_port(8080) == []
 
 
 def test_inspect_port_reports_when_both_inspection_tools_are_missing(monkeypatch) -> None:

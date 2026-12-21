@@ -5,7 +5,7 @@ from typer.testing import CliRunner
 
 from portctl import cli as cli_module
 from portctl.cli import app
-from portctl.services.ports import PortOccupant
+from portctl.services.ports import PortInspectionError, PortOccupant
 
 runner = CliRunner()
 
@@ -128,3 +128,20 @@ def test_free_signals_only_after_port_and_identity_still_match(monkeypatch) -> N
 
     assert result.exit_code == 0
     assert terminated == [(4321, "same-instance")]
+
+
+def test_check_returns_failure_when_port_inspection_fails(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / ".env.example").write_text("TOKEN=example\n", encoding="utf-8")
+    (tmp_path / ".env").write_text("TOKEN=local\n", encoding="utf-8")
+    (tmp_path / "portctl.yaml").write_text(
+        "project: sample\nports:\n  - name: API\n    port: 8080\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli_module, "inspect_port", lambda port: (_ for _ in ()).throw(PortInspectionError("ss failed")))
+    monkeypatch.setattr(cli_module, "check_daemon", lambda: None)
+
+    result = runner.invoke(app, ["check"])
+
+    assert result.exit_code == 1
+    assert "ss failed" in result.stdout
