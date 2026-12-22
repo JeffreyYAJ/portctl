@@ -107,3 +107,22 @@ def test_tui_marks_port_unknown_when_inspection_fails(tmp_path: Path, monkeypatc
             assert table.get_row_at(0)[3] == "UNKNOWN"
 
     asyncio.run(run_app())
+
+
+def test_tui_reports_malformed_dotenv_without_leaking_values(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / ".env.example").write_text("TOKEN=example\n", encoding="utf-8")
+    (tmp_path / ".env").write_text('TOKEN=local\nBROKEN="tui-super-secret\n', encoding="utf-8")
+    messages: list[str] = []
+    monkeypatch.setattr(tui_module, "check_daemon", lambda: None)
+    monkeypatch.setattr(tui_module, "active_tunnels", lambda root: [])
+    monkeypatch.setattr(PortctlTui, "_write_log", lambda self, message: messages.append(message))
+    config = ProjectConfig(project="demo", env=EnvConfig())
+
+    async def run_app() -> None:
+        async with PortctlTui(tmp_path, config).run_test() as pilot:
+            await pilot.pause()
+
+    asyncio.run(run_app())
+
+    assert any("mal formé (ligne 2)" in message for message in messages)
+    assert all("tui-super-secret" not in message for message in messages)

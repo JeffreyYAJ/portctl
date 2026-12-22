@@ -145,3 +145,16 @@ def test_check_returns_failure_when_port_inspection_fails(tmp_path: Path, monkey
 
     assert result.exit_code == 1
     assert "ss failed" in result.stdout
+
+
+def test_check_reports_malformed_dotenv_without_leaking_values(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / ".env.example").write_text("TOKEN=example\n", encoding="utf-8")
+    (tmp_path / ".env").write_text('TOKEN=local\nBROKEN="cli-super-secret\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli_module, "check_daemon", lambda: None)
+
+    result = runner.invoke(app, ["check"])
+
+    assert result.exit_code == 1
+    assert "mal formé (ligne 2)" in " ".join(result.stdout.split())
+    assert "cli-super-secret" not in result.stdout
