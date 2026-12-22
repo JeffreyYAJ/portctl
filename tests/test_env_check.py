@@ -112,6 +112,29 @@ def test_environment_check_reports_unreadable_env_without_low_level_details(tmp_
     assert not result.ok
 
 
+def test_environment_check_reports_unreadable_template_without_low_level_details(
+    tmp_path: Path, monkeypatch
+) -> None:
+    template_path = tmp_path / ".env.example"
+    template_path.write_text("TOKEN=template-secret\n", encoding="utf-8")
+    (tmp_path / ".env").write_text("TOKEN=local\n", encoding="utf-8")
+    original_open = Path.open
+
+    def deny_template_read(path: Path, *args, **kwargs):
+        if path == template_path:
+            raise PermissionError("private-permission-detail")
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", deny_template_read)
+
+    result = check_environment(tmp_path, EnvConfig())
+
+    assert result.errors == ("Impossible de lire le modèle .env.example.",)
+    assert "private-permission-detail" not in repr(result)
+    assert "template-secret" not in repr(result)
+    assert not result.ok
+
+
 def test_environment_check_reports_invalid_utf8_without_bytes(tmp_path: Path) -> None:
     (tmp_path / ".env.example").write_text("TOKEN=example\n", encoding="utf-8")
     (tmp_path / ".env").write_bytes(b"TOKEN=valid\nBROKEN=\xff\n")
