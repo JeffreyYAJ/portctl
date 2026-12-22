@@ -39,7 +39,7 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 #### Action A — Confiner les chemins du manifeste
 
-**État : terminé.** Les chemins `.env`, `.env.example` et Compose sont résolus et confinés à la racine du projet, y compris lors de l’auto-détection et aux frontières des services. Les tests ciblés et la suite complète passent (38 tests). Prochaine action : **Action B — Rendre l’arrêt de processus sûr face aux courses de PID**.
+**État : terminé.** Les chemins `.env`, `.env.example` et Compose sont résolus et confinés à la racine du projet, y compris lors de l’auto-détection et aux frontières des services. Cette action avait ajouté des tests de chemin et porté la suite à 38 tests verts.
 
 **But :** empêcher qu'un manifeste fasse lire des fichiers ou pilote une stack Compose hors du projet courant.
 
@@ -54,7 +54,7 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 #### Action B — Rendre l'arrêt de processus sûr face aux courses de PID
 
-**État : terminé.** `free` et la TUI recapturent le port après confirmation et comparent PID/nom ; l’identité de démarrage est revérifiée juste avant SIGTERM. Sous Linux, l’identité inclut le boot ID et le temps de démarrage `/proc`, puis le signal passe par un pidfd quand disponible. Les tunnels enregistrent cette identité et refusent les anciennes entrées actives qui n’en ont pas. Les tests de courses et de PID recyclés sont simulés ; aucun processus réel n’a été arrêté. Suite complète : 51 tests verts. Prochaine action : **Action C — Normaliser toutes les erreurs d'inspection des ports**.
+**État : terminé.** `free` et la TUI recapturent le port après confirmation et comparent PID/nom ; l’identité de démarrage est revérifiée juste avant SIGTERM. Sous Linux, l’identité inclut le boot ID et le temps de démarrage `/proc`, puis le signal passe par un pidfd quand disponible. Les tunnels enregistrent cette identité et refusent les anciennes entrées actives qui n’en ont pas. Les tests de courses et de PID recyclés sont simulés ; aucun processus réel n’a été arrêté. Après cette action, la suite complète comptait 51 tests verts.
 
 **But :** ne jamais envoyer un signal à un processus différent de celui que l'utilisateur a confirmé ou que `portctl` a démarré.
 
@@ -68,6 +68,8 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 **Critères d'acceptation :** aucun signal n'est envoyé sans vérification juste avant l'action ; un changement d'identité entraîne un refus sûr ; les tests ne tuent jamais de processus réel.
 
 #### Action C — Normaliser toutes les erreurs d'inspection des ports
+
+**État : terminé.** `ss` et `lsof` convertissent délais, permissions, erreurs système et codes non nuls en `PortInspectionError` sans exposer `stderr`. L’absence des deux outils reste distincte d’un port libre ; le code de retour `1` de `lsof` sans erreur est accepté comme absence d’écouteur. Des tests vérifient également `check` en échec et l’état TUI `UNKNOWN`. Suite complète : 63 tests verts. Prochaine action : **Action D — Fermer les lacunes du preflight `.env`**.
 
 **But :** garantir des erreurs utilisateur propres pour `ss` comme pour son repli `lsof`.
 
@@ -219,4 +221,4 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 ## État actuel
 
-Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **Les Actions A et B sont terminées** ; la suite complète compte maintenant 51 tests verts. La prochaine est **l'Action C — Normaliser toutes les erreurs d'inspection des ports**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
+Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **Les Actions A, B et C sont terminées** ; la suite complète compte maintenant 63 tests verts. La prochaine est **l'Action D — Fermer les lacunes du preflight `.env`**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
