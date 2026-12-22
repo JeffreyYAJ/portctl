@@ -27,14 +27,18 @@ class EnvCheckResult:
         return not self.errors and not self.duplicate_keys and all(item.status == "OK" for item in self.keys)
 
 
-def _read_bindings(path: Path) -> list[tuple[str, bool]]:
-    """Return key and non-empty state only; never retain or return env values."""
+def _read_bindings(path: Path) -> tuple[list[tuple[str, bool]], tuple[int, ...]]:
+    """Return key/status pairs and malformed line numbers, never dotenv values."""
     bindings: list[tuple[str, bool]] = []
+    malformed_lines: list[int] = []
     with path.open(encoding="utf-8") as stream:
         for binding in parse_stream(stream):
+            if binding.error:
+                malformed_lines.append(binding.original.line)
+                continue
             if binding.key is not None:
                 bindings.append((binding.key, bool(binding.value and binding.value.strip())))
-    return bindings
+    return bindings, tuple(malformed_lines)
 
 
 def redact_environment_values(text: str, env_path: Path) -> str:
@@ -66,9 +70,17 @@ def check_environment(root: Path, config: EnvConfig) -> EnvCheckResult:
     errors: list[str] = []
 
     template_keys: list[str] = []
+    template_counts: dict[str, int] = {}
     if template_path.is_file():
         try:
-            template_keys = [key for key, _ in _read_bindings(template_path)]
+            template_bindings, malformed_lines = _read_bindings(template_path)
+            template_keys = [key for key, _ in template_bindings]
+            for key, _ in template_bindings:
+                template_counts[key] = template_counts.get(key, 0) + 1
+            errors.extend(
+                f"Modèle d'environnement {template_path.name} mal formé (ligne {line})."
+                for line in malformed_lines
+            )
         except (OSError, UnicodeError):
             errors.append(f"Impossible de lire le modèle {template_path.name}.")
     else:
@@ -77,7 +89,11 @@ def check_environment(root: Path, config: EnvConfig) -> EnvCheckResult:
     env_bindings: list[tuple[str, bool]] = []
     if env_path.is_file():
         try:
-            env_bindings = _read_bindings(env_path)
+            env_bindings, malformed_lines = _read_bindings(env_path)
+            errors.extend(
+                f"Fichier d'environnement {env_path.name} mal formé (ligne {line})."
+                for line in malformed_lines
+            )
         except (OSError, UnicodeError):
             errors.append(f"Impossible de lire {env_path.name}.")
     else:
@@ -89,7 +105,12 @@ def check_environment(root: Path, config: EnvConfig) -> EnvCheckResult:
         counts[key] = counts.get(key, 0) + 1
         values[key] = is_non_empty
 
-    duplicates = tuple(sorted(key for key, count in counts.items() if count > 1))
+    duplicates = tuple(
+        sorted(
+            {key for key, count in template_counts.items() if count > 1}
+            | {key for key, count in counts.items() if count > 1}
+        )
+    )
     required_keys = list(dict.fromkeys([*template_keys, *config.required_keys]))
     statuses: list[EnvKeyStatus] = []
     for key in required_keys:
