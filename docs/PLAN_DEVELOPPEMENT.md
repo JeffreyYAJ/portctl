@@ -213,14 +213,6 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 **Validation attendue :** tests verts, diff limité au périmètre accepté, documentation à jour et aucune publication Git non autorisée.
 
-## Discipline Git
-
-- Avant chaque étape : inspecter `git status` et ne jamais jeter les modifications préexistantes.
-- Garder chaque étape dans un diff cohérent et révisable.
-- Après les tests : examiner le diff et confirmer quels fichiers ont changé.
-- Un commit par jalon validé est préférable, avec un message décrivant le changement ; le commit reste soumis à l’accord explicite de l’utilisateur.
-- Ne jamais faire de `push`, `reset --hard`, `checkout` destructif ou réécriture d’historique sans instruction explicite.
-
 ## État actuel
 
 Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **Les Actions A à D sont terminées** ; la suite complète compte maintenant 71 tests verts. La prochaine est **l'Action E — Fixer une politique sûre pour les logs Docker**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
