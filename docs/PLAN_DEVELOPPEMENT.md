@@ -83,6 +83,8 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 #### Action D — Fermer les lacunes du preflight `.env`
 
+**État : terminé.** Le parseur remonte les numéros des lignes mal formées sans conserver leur contenu ; les doublons sont détectés dans `.env` comme dans `.env.example`. Les erreurs de permission et d’encodage sont converties en messages sûrs. Des tests vérifient l’absence de valeurs dans les résultats, la CLI et les messages TUI. Suite complète : 71 tests verts. Prochaine action : **Action E — Fixer une politique sûre pour les logs Docker**.
+
 **But :** rendre le résultat déterministe pour les fichiers absents, illisibles, mal formés et contenant des doublons.
 
 - Détecter les lignes mal formées et les signaler sans jamais inclure leur valeur dans l'erreur.
@@ -221,4 +223,4 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 ## État actuel
 
-Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **Les Actions A, B et C sont terminées** ; la suite complète compte maintenant 63 tests verts. La prochaine est **l'Action D — Fermer les lacunes du preflight `.env`**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
+Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **Les Actions A à D sont terminées** ; la suite complète compte maintenant 71 tests verts. La prochaine est **l'Action E — Fixer une politique sûre pour les logs Docker**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
