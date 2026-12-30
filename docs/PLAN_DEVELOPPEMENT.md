@@ -83,7 +83,7 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 #### Action D — Fermer les lacunes du preflight `.env`
 
-**État : terminé.** Le parseur remonte les numéros des lignes mal formées sans conserver leur contenu ; les doublons sont détectés dans `.env` comme dans `.env.example`. Les erreurs de permission et d’encodage sont converties en messages sûrs. Des tests vérifient l’absence de valeurs dans les résultats, la CLI et les messages TUI. Suite complète après cette action : 71 tests verts. Prochaine action : **Action E — Fixer une politique sûre pour les logs Docker**.
+**État : terminé.** Le parseur remonte les numéros des lignes mal formées sans conserver leur contenu ; les doublons sont détectés dans `.env` comme dans `.env.example`. Les erreurs de permission et d’encodage sont converties en messages sûrs. Des tests vérifient l’absence de valeurs dans les résultats, la CLI et les messages TUI. Suite complète après cette action : 71 tests verts.
 
 **But :** rendre le résultat déterministe pour les fichiers absents, illisibles, mal formés et contenant des doublons.
 
