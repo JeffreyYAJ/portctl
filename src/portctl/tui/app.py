@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import subprocess
 from pathlib import Path
 
 from textual.app import App, ComposeResult
@@ -16,12 +15,11 @@ from portctl.services.docker import (
     DockerError,
     check_daemon,
     compose_down,
-    compose_logs,
     compose_restart,
     compose_status,
     compose_up,
 )
-from portctl.services.env_check import check_environment, redact_environment_values
+from portctl.services.env_check import check_environment
 from portctl.services.ports import PortInspectionError, inspect_port, process_identity, terminate_process
 from portctl.services.tunnels import TunnelError, active_tunnels, start_tunnel, stop_tunnels
 
@@ -75,7 +73,6 @@ class PortctlTui(App[None]):
         self.root = root.resolve()
         self.config = config
         self._selected_service: str | None = config.compose.services[0] if config.compose and config.compose.services else None
-        self._log_process: subprocess.Popen[str] | None = None
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -174,24 +171,6 @@ class PortctlTui(App[None]):
 
     def _write_log(self, message: str) -> None:
         self.query_one("#logs", RichLog).write(message)
-
-    def _start_log_stream(self) -> None:
-        if self.config.compose is None:
-            return
-        try:
-            self._log_process = compose_logs(self.root, self.config.compose, self._selected_service)
-        except DockerError as exc:
-            self._write_log(f"Logs indisponibles : {exc}")
-            return
-        self.run_worker(self._stream_logs, thread=True, exclusive=True, name="compose-logs")
-
-    def _stream_logs(self) -> None:
-        process = self._log_process
-        if process is None or process.stdout is None:
-            return
-        for line in iter(process.stdout.readline, ""):
-            safe_line = redact_environment_values(line.rstrip("\n"), self.root / self.config.env.file)
-            self.call_from_thread(self._write_log, safe_line)
 
     async def action_check(self) -> None:
         await self.refresh_state()
