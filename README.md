@@ -25,8 +25,7 @@ pour fonctionner, mais un tunnel ouvert rend explicitement le port choisi
 accessible via une URL publique.
 
 Les valeurs de `.env` ne sont pas incluses dans le manifeste, les contrôles ou
-les erreurs. Les logs Docker affichés dans la TUI sont filtrés contre les
-valeurs présentes dans `.env`.
+les erreurs. La TUI ne démarre pas de flux Docker brut et masque les logs par défaut pour éviter toute exposition de secrets. Aucun affichage interactif des logs Docker n’est activé tant qu’une politique d’accès explicite et vérifiable n’est disponible.
 
 ## Développement
 

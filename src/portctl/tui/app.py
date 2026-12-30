@@ -97,9 +97,6 @@ class PortctlTui(App[None]):
         if self.config.compose is not None:
             self._write_log("Logs Docker masqués par défaut pour éviter toute exposition de secrets.")
 
-    async def on_unmount(self) -> None:
-        return None
-
     async def refresh_state(self) -> None:
         env_result = check_environment(self.root, self.config.env)
         env_ok = env_result.ok

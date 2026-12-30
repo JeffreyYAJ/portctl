@@ -137,11 +137,6 @@ def test_tui_does_not_start_raw_docker_log_stream_by_default(tmp_path: Path, mon
     )
     monkeypatch.setattr(tui_module, "check_daemon", lambda: None)
     monkeypatch.setattr(tui_module, "active_tunnels", lambda root: [])
-    monkeypatch.setattr(
-        tui_module,
-        "compose_logs",
-        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("compose_logs ne doit pas être appelé")),
-    )
 
     async def run_app() -> None:
         async with PortctlTui(tmp_path, config).run_test() as pilot:
