@@ -91,7 +91,6 @@ class PortctlTui(App[None]):
         table = self.query_one("#services", DataTable)
         table.add_columns("Type", "Nom", "Port", "État")
         await self.refresh_state()
-        self._start_log_stream()
 
     async def on_unmount(self) -> None:
         return None
