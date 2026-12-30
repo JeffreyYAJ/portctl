@@ -97,6 +97,8 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 #### Action E — Fixer une politique sûre pour les logs Docker
 
+**État : terminé.** La TUI ne démarre plus aucun flux Docker brut et affiche explicitement que les logs sont masqués par défaut. La documentation correspond à ce comportement. Les fonctions de redaction restent couvertes pour les valeurs exactes, échappées, répétées et les `.env` illisibles. Suite complète : 73 tests verts. Prochaine action : **Action F — Fiabiliser `up` et terminer les parcours CLI/TUI**.
+
 **But :** aligner le comportement réel sur l'exigence « ne jamais afficher les valeurs de secrets » sans présenter une redaction partielle comme une garantie.
 
 - Considérer les logs de services comme des données non fiables : par défaut, ne pas afficher de logs Docker bruts tant qu'une politique ne peut pas satisfaire l'exigence de confidentialité.
