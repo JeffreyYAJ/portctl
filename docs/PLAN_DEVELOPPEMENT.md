@@ -69,7 +69,7 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 #### Action C — Normaliser toutes les erreurs d'inspection des ports
 
-**État : terminé.** `ss` et `lsof` convertissent délais, permissions, erreurs système et codes non nuls en `PortInspectionError` sans exposer `stderr`. L’absence des deux outils reste distincte d’un port libre ; le code de retour `1` de `lsof` sans erreur est accepté comme absence d’écouteur. Des tests vérifient également `check` en échec et l’état TUI `UNKNOWN`. Suite complète : 63 tests verts. Prochaine action : **Action D — Fermer les lacunes du preflight `.env`**.
+**État : terminé.** `ss` et `lsof` convertissent délais, permissions, erreurs système et codes non nuls en `PortInspectionError` sans exposer `stderr`. L’absence des deux outils reste distincte d’un port libre ; le code de retour `1` de `lsof` sans erreur est accepté comme absence d’écouteur. Des tests vérifient également `check` en échec et l’état TUI `UNKNOWN`. Suite complète après cette action : 63 tests verts.
 
 **But :** garantir des erreurs utilisateur propres pour `ss` comme pour son repli `lsof`.
 
@@ -217,4 +217,4 @@ L'audit initial est terminé : le dépôt est propre, les 27 tests passent et `p
 
 ## État actuel
 
-Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **Les Actions A à D sont terminées** ; la suite complète compte maintenant 71 tests verts. La prochaine est **l'Action E — Fixer une politique sûre pour les logs Docker**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
+Le MVP possède déjà une implémentation initiale et une suite de tests. L'audit de départ a été effectué : l'arbre Git était propre, `uv run pytest` a réussi (27 tests) et `uv run portctl --help` a affiché les six commandes. **Les Actions A à E sont terminées** ; la suite complète compte maintenant 73 tests verts. La prochaine est **l'Action F — Fiabiliser `up` et terminer les parcours CLI/TUI**. Les étapes 1 à 7 ci-dessous restent la grille de vérification fonctionnelle globale ; elles ne remplacent pas les critères détaillés des actions A à G.
