@@ -91,6 +91,11 @@ class PortctlTui(App[None]):
         table = self.query_one("#services", DataTable)
         table.add_columns("Type", "Nom", "Port", "État")
         await self.refresh_state()
+        self._start_log_stream()
+
+    def _start_log_stream(self) -> None:
+        if self.config.compose is not None:
+            self._write_log("Logs Docker masqués par défaut pour éviter toute exposition de secrets.")
 
     async def on_unmount(self) -> None:
         return None
