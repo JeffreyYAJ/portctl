@@ -1,9 +1,9 @@
 import asyncio
 from pathlib import Path
 
-from textual.widgets import DataTable, Static
+from textual.widgets import DataTable, RichLog, Static
 
-from portctl.models import EnvConfig, PortConfig, ProjectConfig
+from portctl.models import ComposeConfig, EnvConfig, PortConfig, ProjectConfig
 from portctl.tui import app as tui_module
 from portctl.tui.app import PortctlTui
 from portctl.services.ports import PortInspectionError, PortOccupant
@@ -126,3 +126,27 @@ def test_tui_reports_malformed_dotenv_without_leaking_values(tmp_path: Path, mon
 
     assert any("mal formé (ligne 2)" in message for message in messages)
     assert all("tui-super-secret" not in message for message in messages)
+
+
+def test_tui_does_not_start_raw_docker_log_stream_by_default(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
+    config = ProjectConfig(
+        project="demo",
+        env=EnvConfig(),
+        compose=ComposeConfig(file="compose.yaml", services=["api"]),
+    )
+    monkeypatch.setattr(tui_module, "check_daemon", lambda: None)
+    monkeypatch.setattr(tui_module, "active_tunnels", lambda root: [])
+    monkeypatch.setattr(
+        tui_module,
+        "compose_logs",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("compose_logs ne doit pas être appelé")),
+    )
+
+    async def run_app() -> None:
+        async with PortctlTui(tmp_path, config).run_test() as pilot:
+            await pilot.pause()
+            log_widget = pilot.app.query_one("#logs", RichLog)
+            assert "masqués" in str(log_widget.lines)
+
+    asyncio.run(run_app())
