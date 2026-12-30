@@ -94,13 +94,7 @@ class PortctlTui(App[None]):
         self._start_log_stream()
 
     async def on_unmount(self) -> None:
-        process = self._log_process
-        if process is not None and process.poll() is None:
-            process.terminate()
-            try:
-                await asyncio.to_thread(process.wait, 2)
-            except subprocess.TimeoutExpired:
-                process.kill()
+        return None
 
     async def refresh_state(self) -> None:
         env_result = check_environment(self.root, self.config.env)
